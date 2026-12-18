@@ -4,6 +4,7 @@ import { Role } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatDuration } from "@/lib/format";
+import { InstructorSideMenu } from "@/app/instructor/instructor-side-menu";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "My dashboard" };
@@ -62,19 +63,30 @@ export default async function DashboardPage() {
   const instructorProfile = user.role === Role.INSTRUCTOR
     ? await db.trainerApplication.findUnique({ where: { userId: user.id } })
     : null;
-  const instructorRequests = user.role === Role.INSTRUCTOR
-    ? await db.trainingRequest.findMany({
+  const [instructorRequests, assignedTrainingCount, availabilityCount, instructorListings] = user.role === Role.INSTRUCTOR
+    ? await Promise.all([
+      db.trainingRequest.findMany({
         where: { assignedInstructorId: user.id },
         orderBy: [{ preferredDate: "asc" }, { createdAt: "desc" }],
-        take: 10,
-      })
-    : [];
+        take: 6,
+      }),
+      db.trainingRequest.count({ where: { assignedInstructorId: user.id } }),
+      db.instructorAvailability.count({ where: { instructorId: user.id, active: true } }),
+      db.shopProduct.groupBy({ by: ["status"], where: { sellerId: user.id }, _count: { _all: true } }),
+    ])
+    : [[], 0, 0, []] as const;
+  const instructorListingCounts = {
+    pending: instructorListings.find((entry) => entry.status === "PENDING")?._count._all ?? 0,
+    approved: instructorListings.find((entry) => entry.status === "APPROVED")?._count._all ?? 0,
+  };
 
   return (
-    <div className="page-content">
+    <div className={`page-content${user.role === Role.INSTRUCTOR ? " instructor-shell" : ""}`}>
+      {user.role === Role.INSTRUCTOR && <InstructorSideMenu />}
+      <main className={user.role === Role.INSTRUCTOR ? "instructor-content" : undefined}>
       <div className="dashboard-heading">
-        <div><span className="eyebrow eyebrow-green">{roleHeading} workspace</span><h1>Welcome back, {user.name.split(" ")[0]}</h1><p className="muted">Your agricultural learning journey at a glance.</p></div>
-        <Link className="button" href="/training">＋ Book training</Link>
+        <div><span className="eyebrow eyebrow-green">{roleHeading} workspace</span><h1>Welcome back, {user.name.split(" ")[0]}</h1><p className="muted">{user.role === Role.INSTRUCTOR ? "Your teaching schedule, assigned sessions and marketplace at a glance." : "Your agricultural learning journey at a glance."}</p></div>
+        <Link className="button" href={user.role === Role.INSTRUCTOR ? "/instructor/schedule" : "/training"}>{user.role === Role.INSTRUCTOR ? "＋ Set availability" : "＋ Book training"}</Link>
       </div>
 
       {isLearner && (
@@ -118,10 +130,31 @@ export default async function DashboardPage() {
       )}
 
       {user.role === Role.INSTRUCTOR && (
-        <div className="two-column">
-          <section className="panel"><span className="eyebrow eyebrow-green">Instructor tools</span><h2>Your teaching workspace</h2><p className="muted">Manage recurring availability and follow up on assigned training requests.</p>{instructorProfile && <div className="instructor-profile"><strong>Approved expertise</strong><p>{instructorProfile.expertise}</p><strong>Languages</strong><p>{instructorProfile.languages.join(", ")}</p></div>}<div className="button-row"><Link className="button button-outline" href="/instructor/schedule">Manage availability</Link><Link className="button button-outline" href="/instructor/shop">Manage shop listings</Link><Link className="text-link" href="/courses">Explore courses →</Link></div></section>
-          <section className="panel"><h2>Instructor responsibilities</h2><ul className="check-list"><li>Keep your profile and qualifications current</li><li>Review learning content before delivery</li><li>Follow up on assigned training requests</li><li>Share learner feedback with the academy</li></ul></section>
-          <section className="section field-full"><div className="section-heading"><div><h2>Assigned training requests</h2><p>Requests assigned to your instructor account.</p></div></div>{instructorRequests.length ? <div className="dashboard-course-list">{instructorRequests.map((request) => <article className="progress-card" key={request.id}><div className="progress-card-heading"><div><span className="pill">{request.status.replaceAll("_", " ")}</span><h3>{request.topic}</h3><p>{request.name} · {request.preferredDate.toLocaleDateString()} · {request.preferredTime}</p></div></div>{request.meetingUrl && <a className="text-link" href={request.meetingUrl} target="_blank" rel="noreferrer">Open session link →</a>}</article>)}</div> : <div className="empty-panel">No training requests have been assigned to you.</div>}</section>
+        <div className="instructor-dashboard">
+          <section className="instructor-stats" aria-label="Instructor overview">
+            <article className="instructor-stat-card instructor-stat-primary"><span>Assigned sessions</span><strong>{assignedTrainingCount}</strong><small>Upcoming and recent requests</small></article>
+            <article className="instructor-stat-card"><span>Availability slots</span><strong>{availabilityCount}</strong><small>Published weekly slots</small></article>
+            <article className="instructor-stat-card"><span>Listings in review</span><strong>{instructorListingCounts.pending}</strong><small>Awaiting academy approval</small></article>
+            <article className="instructor-stat-card"><span>Live listings</span><strong>{instructorListingCounts.approved}</strong><small>Published in the farm shop</small></article>
+          </section>
+
+          {!instructorProfile && <section className="instructor-profile-prompt"><div><span className="eyebrow eyebrow-green">Get started</span><h2>Set up your teaching availability</h2><p>Publish the times you can teach so the academy can match you with learner requests.</p></div><Link className="button button-outline" href="/instructor/schedule">Add availability</Link></section>}
+          {instructorProfile && <section className="instructor-profile"><div><strong>Your expertise</strong><p>{instructorProfile.expertise}</p></div><div><strong>Languages</strong><p>{instructorProfile.languages.join(", ") || "Not added yet"}</p></div></section>}
+
+          <section className="instructor-quick-links" aria-label="Instructor tools">
+            <Link href="/instructor/schedule"><span className="instructor-quick-icon" aria-hidden="true">◷</span><span><strong>Manage availability</strong><small>Set the times learners can request</small></span><span className="instructor-quick-arrow" aria-hidden="true">↗</span></Link>
+            <Link href="/instructor/shop"><span className="instructor-quick-icon" aria-hidden="true">◇</span><span><strong>Manage shop listings</strong><small>Submit products and track reviews</small></span><span className="instructor-quick-arrow" aria-hidden="true">↗</span></Link>
+            <Link href="/courses"><span className="instructor-quick-icon" aria-hidden="true">▤</span><span><strong>Browse courses</strong><small>Explore academy learning content</small></span><span className="instructor-quick-arrow" aria-hidden="true">↗</span></Link>
+          </section>
+
+          <section className="instructor-assignments">
+            <div className="section-heading"><div><span className="eyebrow eyebrow-green">Your teaching</span><h2>Assigned training requests</h2><p>Prepare for upcoming sessions and follow up on learner requests.</p></div><Link className="text-link" href="/instructor/schedule">Manage availability →</Link></div>
+            {instructorRequests.length ? <div className="instructor-request-list">{instructorRequests.map((request) => <article className="instructor-request-card" key={request.id}>
+              <div className="instructor-request-date"><strong>{request.preferredDate.toLocaleDateString(undefined, { day: "2-digit" })}</strong><span>{request.preferredDate.toLocaleDateString(undefined, { month: "short" })}</span></div>
+              <div className="instructor-request-copy"><div><h3>{request.topic}</h3><span className={`status-tag ${request.status === "REQUESTED" ? "status-draft" : ""}`}>{request.status.toLowerCase().replaceAll("_", " ")}</span></div><p>{request.name} · {request.preferredTime}</p>{request.location && <small>{request.location}</small>}</div>
+              {request.meetingUrl && <a className="text-link instructor-session-link" href={request.meetingUrl} target="_blank" rel="noreferrer">Join session ↗</a>}
+            </article>)}</div> : <div className="empty-panel instructor-empty">No training requests are assigned yet. Keep your availability up to date so the academy can match you with learners.<Link href="/instructor/schedule">Set your availability →</Link></div>}
+          </section>
         </div>
       )}
 
@@ -150,6 +183,7 @@ export default async function DashboardPage() {
           </div>
         </>
       )}
+      </main>
     </div>
   );
 }

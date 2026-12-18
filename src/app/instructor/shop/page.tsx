@@ -32,7 +32,7 @@ export default async function InstructorShopPage({ searchParams }: InstructorSho
   });
 
   return (
-    <div className="page-content narrow-content">
+    <div className="instructor-subpage">
       <div className="page-heading"><div><span className="eyebrow eyebrow-green">Instructor marketplace</span><h1>Your shop listings</h1><p>Submit products with a price and seller location. Listings appear in the public shop only after administrator approval.</p></div></div>
       {query.submitted && <Notice>Your listing was submitted for administrator approval.</Notice>}
       {query.error && <Notice tone="error">Check the required listing details and try again.</Notice>}

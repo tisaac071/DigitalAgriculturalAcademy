@@ -17,7 +17,7 @@ export default async function InstructorSchedulePage({ searchParams }: ScheduleP
     orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
   });
   return (
-    <div className="page-content narrow-content">
+    <div className="instructor-subpage">
       <div className="page-heading"><div><span className="eyebrow eyebrow-green">Instructor workspace</span><h1>Weekly availability</h1><p>Set the slots learners can request for expert training.</p></div></div>
       {query.saved && <Notice>Availability added.</Notice>}
       {query.deleted && <Notice>Availability removed.</Notice>}

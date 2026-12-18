@@ -10,7 +10,7 @@ export default async function HomePage() {
   const courses = await db.course.findMany({
     where: { published: true },
     orderBy: { createdAt: "asc" },
-    take: 3,
+    take: 6,
     include: { translations: { where: { language }, select: { language: true, title: true, description: true } } },
   });
 
@@ -41,10 +41,12 @@ export default async function HomePage() {
       <section className="section">
         <div className="section-heading">
           <div><span className="eyebrow eyebrow-green">Learn something practical</span><h2>Start learning today</h2><p>Knowledge for every stage of your agricultural journey.</p></div>
-          <Link className="text-link" href="/courses">View all courses →</Link>
         </div>
         {courses.length ? (
-          <div className="course-grid">{courses.map((course) => <CourseCard key={course.id} course={course} language={language} />)}</div>
+          <>
+            <div className="course-grid">{courses.map((course) => <CourseCard key={course.id} course={course} language={language} />)}</div>
+            <div className="home-courses-more"><Link className="button button-outline" href="/courses">View all courses <span aria-hidden="true">→</span></Link></div>
+          </>
         ) : (
           <div className="empty-panel">New courses are being prepared. Please check back soon.</div>
         )}
